@@ -1,0 +1,52 @@
+{
+  "name": "prisma-tenant-extension",
+  "version": "0.1.0",
+  "description": "Automatic multi-tenant isolation for Prisma",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:setup": "cd test && npx prisma generate && npx prisma db push --force-reset",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "@prisma/client": ">=7.0.0"
+  },
+  "devDependencies": {
+    "@prisma/adapter-better-sqlite3": "^7.3.0",
+    "@prisma/client": "^7.0.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^25.0.10",
+    "better-sqlite3": "^12.6.2",
+    "express": "^5.0.0",
+    "prisma": "^7.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^3.0.0"
+  },
+  "keywords": [
+    "prisma",
+    "multi-tenant",
+    "tenant",
+    "isolation",
+    "extension"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/baileywickham/prisma-tenant-extension"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ]
+}
