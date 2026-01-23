@@ -23,7 +23,6 @@
   },
   "devDependencies": {
     "@prisma/adapter-better-sqlite3": "^7.3.0",
-    "@prisma/client": "^7.0.0",
     "@types/express": "^5.0.0",
     "@types/node": "^25.0.10",
     "better-sqlite3": "^12.6.2",

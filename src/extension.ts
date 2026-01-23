@@ -117,7 +117,7 @@ interface ArgsWithWhere {
  * await prisma.post.findMany({ skipTenantCheck: true });
  * ```
  */
-export function createTenantExtension<T extends Record<string, unknown>>(
+export function createTenantExtension<T extends object>(
   config: TenantExtensionConfig<T>
 ) {
   const {
