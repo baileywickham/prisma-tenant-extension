@@ -38,7 +38,11 @@ export function detectModelsWithField(client, fieldName) {
         return new Set();
     }
     const modelsWithField = new Set();
-    for (const model of datamodel.models) {
+    // Handle both array (older Prisma) and object (Prisma 7+) formats
+    const modelsIterable = Array.isArray(datamodel.models)
+        ? datamodel.models
+        : Object.entries(datamodel.models).map(([name, model]) => ({ name, fields: model.fields }));
+    for (const model of modelsIterable) {
         const hasField = model.fields.some((field) => field.name === fieldName);
         if (hasField) {
             modelsWithField.add(model.name);
