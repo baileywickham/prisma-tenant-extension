@@ -2,7 +2,7 @@
 export { createTenantContext } from './context.js';
 
 // Extension
-export { createTenantExtension } from './extension.js';
+export { createTenantExtension, type ArgsWithWhere } from './extension.js';
 
 // Introspection utilities
 export { detectModelsWithField, clearModelCache } from './introspection.js';

@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client/extension';
 import type { TenantExtensionConfig } from './types.js';
-interface ArgsWithWhere {
+export interface ArgsWithWhere {
     where?: Record<string, unknown>;
     create?: Record<string, unknown>;
     dangerIgnoreMultiTenant?: boolean;
@@ -56,5 +56,4 @@ export declare function createTenantExtension<T extends object>(config: TenantEx
         upsert<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "upsert">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "upsert">>;
     };
 }, {}, {}> & import("@prisma/client/runtime/client").DefaultArgs>;
-export {};
 //# sourceMappingURL=extension.d.ts.map

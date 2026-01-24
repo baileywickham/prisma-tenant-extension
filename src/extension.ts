@@ -51,7 +51,7 @@ function mergeWhere(
   };
 }
 
-interface ArgsWithWhere {
+export interface ArgsWithWhere {
   where?: Record<string, unknown>;
   create?: Record<string, unknown>;
   dangerIgnoreMultiTenant?: boolean;
