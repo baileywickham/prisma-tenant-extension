@@ -186,8 +186,9 @@ export function createTenantExtension(config) {
                     }
                     // Debug logging
                     const store = context.getStore();
+                    const rawStore = context.storage.getStore();
                     const modelsWithTenant = getModelsWithTenant(client);
-                    console.log(`[tenant-ext] model=${model}, hasTenant=${modelsWithTenant.has(model)}, store=${JSON.stringify(store)}, debugId=${context._debugId}`);
+                    console.log(`[tenant-ext] model=${model}, store=${JSON.stringify(store)}, rawStore=${JSON.stringify(rawStore)}, debugId=${context._debugId}`);
                     // Mutate args in place to inject tenant filters
                     injectTenantFilters(model, operation, args, client);
                     console.log(`[tenant-ext] args.where=${JSON.stringify(args.where)}`);
