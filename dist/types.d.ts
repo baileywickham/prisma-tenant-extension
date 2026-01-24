@@ -5,8 +5,26 @@ import type { AsyncLocalStorage } from 'node:async_hooks';
 export interface TenantContext<T> {
     /** The underlying AsyncLocalStorage instance */
     storage: AsyncLocalStorage<T>;
-    /** Run a callback with the given tenant store */
-    run: <R>(store: T, callback: () => R) => R;
+    /**
+     * Run an async callback with the given tenant store.
+     *
+     * IMPORTANT: The callback MUST be an async function to ensure proper
+     * context propagation. This is required because Prisma uses custom
+     * thenables (PrismaPromise) which don't preserve AsyncLocalStorage
+     * context. Using async/await forces native Promise handling.
+     *
+     * @example
+     * ```typescript
+     * // ✅ Correct - async callback
+     * await tenantContext.run({ orgId }, async () => {
+     *   return await prisma.user.findMany();
+     * });
+     *
+     * // ❌ Wrong - sync callback returning thenable (context will be lost)
+     * tenantContext.run({ orgId }, () => prisma.user.findMany());
+     * ```
+     */
+    run: <R>(store: T, callback: () => Promise<R>) => Promise<R>;
     /** Get the current store, or undefined if not in a context */
     getStore: () => T | undefined;
     /** Get the current store, throwing if not in a context */

@@ -5,6 +5,11 @@ import type { TenantContext } from './types.js';
  * Creates a tenant context using AsyncLocalStorage for storing tenant information
  * across async operations.
  *
+ * IMPORTANT: The `run()` method requires an async callback to ensure proper
+ * context propagation with Prisma. This is because Prisma uses custom thenables
+ * (PrismaPromise) which don't preserve AsyncLocalStorage context. Using async/await
+ * forces native Promise handling which properly preserves the context.
+ *
  * @example
  * ```typescript
  * const tenantContext = createTenantContext<{
@@ -12,12 +17,19 @@ import type { TenantContext } from './types.js';
  *   workspaceId?: string;
  * }>();
  *
- * // In middleware
- * app.use((req, res, next) => {
- *   tenantContext.run({ organizationId: req.orgId }, next);
+ * // In Express middleware
+ * app.use(async (req, res, next) => {
+ *   await tenantContext.run({ organizationId: req.orgId }, async () => {
+ *     next();
+ *   });
  * });
  *
- * // Later in your code
+ * // In request handlers
+ * const users = await tenantContext.run({ organizationId }, async () => {
+ *   return await prisma.user.findMany();
+ * });
+ *
+ * // Access context in nested calls
  * const tenant = tenantContext.requireStore();
  * console.log(tenant.organizationId);
  * ```
@@ -28,7 +40,7 @@ export function createTenantContext<T>(): TenantContext<T> {
   return {
     storage,
 
-    run<R>(store: T, callback: () => R): R {
+    run<R>(store: T, callback: () => Promise<R>): Promise<R> {
       return storage.run(store, callback);
     },
 
