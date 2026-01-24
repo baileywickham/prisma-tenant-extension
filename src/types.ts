@@ -68,10 +68,10 @@ export interface DMMFModel {
 }
 
 /**
- * Prisma DMMF data model representation
+ * Prisma DMMF data model representation (Prisma 7+)
  */
 export interface DMMFDatamodel {
-  models: DMMFModel[];
+  models: Record<string, DMMFModel>;
 }
 
 /**
