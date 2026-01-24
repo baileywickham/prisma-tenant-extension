@@ -96,8 +96,8 @@ function mergeWhere(existingWhere, tenantConditions, operation) {
  */
 export function createTenantExtension(config) {
     const { context, tenantField, secondaryTenantField, modelsWithTenant: explicitModelsWithTenant, modelsWithSecondaryTenant: explicitModelsWithSecondaryTenant, } = config;
-    // Debug: log the storage identity
-    console.log('[ext] received context.storage:', context.storage);
+    // Debug: log the context identity
+    console.log('[ext] received context debugId:', context._debugId);
     // Cached model sets - populated lazily on first query
     let cachedModelsWithTenant = explicitModelsWithTenant ?? null;
     let cachedModelsWithSecondaryTenant = explicitModelsWithSecondaryTenant ?? null;
@@ -187,7 +187,7 @@ export function createTenantExtension(config) {
                     // Debug logging
                     const store = context.getStore();
                     const modelsWithTenant = getModelsWithTenant(client);
-                    console.log(`[tenant-ext] model=${model}, hasTenant=${modelsWithTenant.has(model)}, store=${JSON.stringify(store)}, contextId=${context._id}`);
+                    console.log(`[tenant-ext] model=${model}, hasTenant=${modelsWithTenant.has(model)}, store=${JSON.stringify(store)}, debugId=${context._debugId}`);
                     // Mutate args in place to inject tenant filters
                     injectTenantFilters(model, operation, args, client);
                     console.log(`[tenant-ext] args.where=${JSON.stringify(args.where)}`);

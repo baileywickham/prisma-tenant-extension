@@ -128,8 +128,8 @@ export function createTenantExtension<T extends object>(
     modelsWithSecondaryTenant: explicitModelsWithSecondaryTenant,
   } = config;
 
-  // Debug: log the storage identity
-  console.log('[ext] received context.storage:', (context as any).storage);
+  // Debug: log the context identity
+  console.log('[ext] received context debugId:', (context as any)._debugId);
 
   // Cached model sets - populated lazily on first query
   let cachedModelsWithTenant: Set<string> | null =
@@ -243,7 +243,7 @@ export function createTenantExtension<T extends object>(
           // Debug logging
           const store = context.getStore();
           const modelsWithTenant = getModelsWithTenant(client);
-          console.log(`[tenant-ext] model=${model}, hasTenant=${modelsWithTenant.has(model)}, store=${JSON.stringify(store)}, contextId=${(context as any)._id}`);
+          console.log(`[tenant-ext] model=${model}, hasTenant=${modelsWithTenant.has(model)}, store=${JSON.stringify(store)}, debugId=${(context as any)._debugId}`);
 
           // Mutate args in place to inject tenant filters
           injectTenantFilters(
