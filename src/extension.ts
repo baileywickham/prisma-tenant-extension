@@ -237,6 +237,11 @@ export function createTenantExtension<T extends object>(
             return query(args);
           }
 
+          // Debug logging
+          const store = context.getStore();
+          const modelsWithTenant = getModelsWithTenant(client);
+          console.log(`[tenant-ext] model=${model}, hasTenant=${modelsWithTenant.has(model)}, store=${JSON.stringify(store)}`);
+
           // Mutate args in place to inject tenant filters
           injectTenantFilters(
             model,
@@ -244,6 +249,8 @@ export function createTenantExtension<T extends object>(
             args as ArgsWithWhere,
             client
           );
+
+          console.log(`[tenant-ext] args.where=${JSON.stringify((args as any).where)}`);
 
           return query(args);
         },

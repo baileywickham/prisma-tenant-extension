@@ -182,8 +182,13 @@ export function createTenantExtension(config) {
                     if (!model || !ALL_OPERATIONS.includes(operation)) {
                         return query(args);
                     }
+                    // Debug logging
+                    const store = context.getStore();
+                    const modelsWithTenant = getModelsWithTenant(client);
+                    console.log(`[tenant-ext] model=${model}, hasTenant=${modelsWithTenant.has(model)}, store=${JSON.stringify(store)}`);
                     // Mutate args in place to inject tenant filters
                     injectTenantFilters(model, operation, args, client);
+                    console.log(`[tenant-ext] args.where=${JSON.stringify(args.where)}`);
                     return query(args);
                 },
             },
