@@ -1,33 +1,6 @@
 import { Prisma } from '@prisma/client/extension';
 import { detectModelsWithField } from './introspection.js';
 /**
- * Query operations that support WHERE clauses
- */
-const QUERY_OPERATIONS = [
-    'findUnique',
-    'findUniqueOrThrow',
-    'findFirst',
-    'findFirstOrThrow',
-    'findMany',
-    'count',
-    'aggregate',
-    'groupBy',
-];
-/**
- * Mutation operations that support WHERE clauses
- */
-const MUTATION_OPERATIONS = [
-    'update',
-    'updateMany',
-    'delete',
-    'deleteMany',
-    'upsert',
-];
-/**
- * All operations that can have tenant filters applied
- */
-const ALL_OPERATIONS = [...QUERY_OPERATIONS, ...MUTATION_OPERATIONS];
-/**
  * Operations that require a unique identifier at the top level of the WHERE clause.
  * For these operations, we spread tenant conditions directly instead of wrapping in AND.
  */
@@ -70,6 +43,11 @@ function mergeWhere(existingWhere, tenantConditions, operation) {
 /**
  * Creates a Prisma extension that automatically injects tenant filters into queries.
  *
+ * This extension uses MODEL extensions (not query extensions) to ensure that
+ * tenant context is captured synchronously when the method is called, before
+ * any Promise/thenable machinery runs. This avoids AsyncLocalStorage context
+ * loss issues with Prisma's custom PrismaPromise thenable.
+ *
  * @example
  * ```typescript
  * import { createTenantContext, createTenantExtension } from 'prisma-tenant-extension';
@@ -99,45 +77,47 @@ export function createTenantExtension(config) {
     // Cached model sets - populated lazily on first query
     let cachedModelsWithTenant = explicitModelsWithTenant ?? null;
     let cachedModelsWithSecondaryTenant = explicitModelsWithSecondaryTenant ?? null;
+    let clientForIntrospection = null;
     /**
      * Gets the set of models with the primary tenant field
      */
-    function getModelsWithTenant(client) {
-        if (!cachedModelsWithTenant) {
-            cachedModelsWithTenant = detectModelsWithField(client, tenantField);
+    function getModelsWithTenant() {
+        if (!cachedModelsWithTenant && clientForIntrospection) {
+            cachedModelsWithTenant = detectModelsWithField(clientForIntrospection, tenantField);
         }
-        return cachedModelsWithTenant;
+        return cachedModelsWithTenant ?? new Set();
     }
     /**
      * Gets the set of models with the secondary tenant field
      */
-    function getModelsWithSecondaryTenant(client) {
+    function getModelsWithSecondaryTenant() {
         if (!secondaryTenantField) {
             return new Set();
         }
-        if (!cachedModelsWithSecondaryTenant) {
-            cachedModelsWithSecondaryTenant = detectModelsWithField(client, secondaryTenantField);
+        if (!cachedModelsWithSecondaryTenant && clientForIntrospection) {
+            cachedModelsWithSecondaryTenant = detectModelsWithField(clientForIntrospection, secondaryTenantField);
         }
-        return cachedModelsWithSecondaryTenant;
+        return cachedModelsWithSecondaryTenant ?? new Set();
     }
     /**
-     * Injects tenant filters into the query arguments (mutates args in place)
+     * Builds tenant conditions based on the current context and model
      */
-    function injectTenantFilters(model, operation, args, client) {
+    function buildTenantConditions(modelName, args) {
         const store = context.getStore();
         // Extract and remove escape hatch flags
-        const skipTenantCheck = args.skipTenantCheck;
+        const skipTenantCheck = args.skipTenantCheck || args.dangerIgnoreMultiTenant;
         const skipSecondaryTenantCheck = args.skipSecondaryTenantCheck;
         delete args.skipTenantCheck;
+        delete args.dangerIgnoreMultiTenant;
         delete args.skipSecondaryTenantCheck;
-        // If no tenant context, return (allows queries outside tenant context)
+        // If no tenant context, return null (allows queries outside tenant context)
         if (!store) {
-            return;
+            return null;
         }
-        const modelsWithTenant = getModelsWithTenant(client);
-        const modelsWithSecondaryTenant = getModelsWithSecondaryTenant(client);
-        const hasTenantField = modelsWithTenant.has(model);
-        const hasSecondaryTenantField = modelsWithSecondaryTenant.has(model);
+        const modelsWithTenant = getModelsWithTenant();
+        const modelsWithSecondaryTenant = getModelsWithSecondaryTenant();
+        const hasTenantField = modelsWithTenant.has(modelName);
+        const hasSecondaryTenantField = modelsWithSecondaryTenant.has(modelName);
         // Build the tenant filter conditions
         const tenantConditions = {};
         if (hasTenantField && !skipTenantCheck) {
@@ -154,37 +134,90 @@ export function createTenantExtension(config) {
                 }
             }
         }
-        // If no conditions to add, return
+        // If no conditions to add, return null
         if (Object.keys(tenantConditions).length === 0) {
-            return;
+            return null;
         }
-        // Mutate the args in place to maintain type compatibility
-        if (operation === 'upsert') {
+        return tenantConditions;
+    }
+    /**
+     * Helper function that patches args with tenant filters and calls the original method.
+     * This runs SYNCHRONOUSLY when the Prisma method is called, capturing the
+     * AsyncLocalStorage context before any Promise machinery runs.
+     */
+    async function patchHelper(contextProvider, args, fnName) {
+        const prismaContext = Prisma.getExtensionContext(contextProvider);
+        if (!prismaContext.$name || !prismaContext.$parent) {
+            throw new Error('Prisma context missing name or parent');
+        }
+        const modelName = prismaContext.$name;
+        // biome-ignore lint/suspicious/noExplicitAny: patching client
+        const original = prismaContext.$parent[modelName];
+        const tenantConditions = buildTenantConditions(modelName, args);
+        if (!tenantConditions) {
+            return await original[fnName](args);
+        }
+        // Inject tenant filters into where clause
+        if (fnName === 'upsert') {
             // Upsert has 'where', 'create', and 'update'
-            args.where = mergeWhere(args.where, tenantConditions, operation);
+            args.where = mergeWhere(args.where, tenantConditions, fnName);
             // Also inject into create to ensure new records have tenant fields
             if (args.create && typeof args.create === 'object') {
                 Object.assign(args.create, tenantConditions);
             }
         }
         else {
-            // Standard find/update/delete/aggregate/count/groupBy operations
-            args.where = mergeWhere(args.where, tenantConditions, operation);
+            args.where = mergeWhere(args.where, tenantConditions, fnName);
         }
+        return await original[fnName](args);
     }
     // Use function-style extension for cleaner types
     return Prisma.defineExtension((client) => {
+        // Store client reference for introspection
+        clientForIntrospection = client;
         return client.$extends({
             name: 'prisma-tenant-extension',
-            query: {
-                $allOperations({ model, operation, args, query }) {
-                    // Only process operations that support WHERE clauses
-                    if (!model || !ALL_OPERATIONS.includes(operation)) {
-                        return query(args);
-                    }
-                    // Mutate args in place to inject tenant filters
-                    injectTenantFilters(model, operation, args, client);
-                    return query(args);
+            model: {
+                $allModels: {
+                    async aggregate(args) {
+                        return await patchHelper(this, args, 'aggregate');
+                    },
+                    async count(args) {
+                        return await patchHelper(this, (args ?? {}), 'count');
+                    },
+                    async delete(args) {
+                        return await patchHelper(this, args, 'delete');
+                    },
+                    async deleteMany(args) {
+                        return await patchHelper(this, (args ?? {}), 'deleteMany');
+                    },
+                    async findFirst(args) {
+                        return await patchHelper(this, (args ?? {}), 'findFirst');
+                    },
+                    async findFirstOrThrow(args) {
+                        return await patchHelper(this, (args ?? {}), 'findFirstOrThrow');
+                    },
+                    async findMany(args) {
+                        return await patchHelper(this, (args ?? {}), 'findMany');
+                    },
+                    async findUnique(args) {
+                        return await patchHelper(this, args, 'findUnique');
+                    },
+                    async findUniqueOrThrow(args) {
+                        return await patchHelper(this, args, 'findUniqueOrThrow');
+                    },
+                    async groupBy(args) {
+                        return await patchHelper(this, args, 'groupBy');
+                    },
+                    async update(args) {
+                        return await patchHelper(this, args, 'update');
+                    },
+                    async updateMany(args) {
+                        return await patchHelper(this, args, 'updateMany');
+                    },
+                    async upsert(args) {
+                        return await patchHelper(this, args, 'upsert');
+                    },
                 },
             },
         });

@@ -1,38 +1,6 @@
 import { Prisma } from '@prisma/client/extension';
-import type { TenantExtensionConfig, TenantQueryArgs } from './types.js';
+import type { TenantExtensionConfig } from './types.js';
 import { detectModelsWithField } from './introspection.js';
-
-/**
- * Query operations that support WHERE clauses
- */
-const QUERY_OPERATIONS = [
-  'findUnique',
-  'findUniqueOrThrow',
-  'findFirst',
-  'findFirstOrThrow',
-  'findMany',
-  'count',
-  'aggregate',
-  'groupBy',
-] as const;
-
-/**
- * Mutation operations that support WHERE clauses
- */
-const MUTATION_OPERATIONS = [
-  'update',
-  'updateMany',
-  'delete',
-  'deleteMany',
-  'upsert',
-] as const;
-
-/**
- * All operations that can have tenant filters applied
- */
-const ALL_OPERATIONS = [...QUERY_OPERATIONS, ...MUTATION_OPERATIONS] as const;
-
-type Operation = (typeof ALL_OPERATIONS)[number];
 
 /**
  * Operations that require a unique identifier at the top level of the WHERE clause.
@@ -53,7 +21,7 @@ const UNIQUE_WHERE_OPERATIONS = new Set([
 function mergeWhere(
   existingWhere: Record<string, unknown> | undefined,
   tenantConditions: Record<string, unknown>,
-  operation: Operation
+  operation: string
 ): Record<string, unknown> {
   if (!existingWhere) {
     return tenantConditions;
@@ -86,12 +54,18 @@ function mergeWhere(
 interface ArgsWithWhere {
   where?: Record<string, unknown>;
   create?: Record<string, unknown>;
+  dangerIgnoreMultiTenant?: boolean;
   skipTenantCheck?: boolean;
   skipSecondaryTenantCheck?: boolean;
 }
 
 /**
  * Creates a Prisma extension that automatically injects tenant filters into queries.
+ *
+ * This extension uses MODEL extensions (not query extensions) to ensure that
+ * tenant context is captured synchronously when the method is called, before
+ * any Promise/thenable machinery runs. This avoids AsyncLocalStorage context
+ * loss issues with Prisma's custom PrismaPromise thenable.
  *
  * @example
  * ```typescript
@@ -133,66 +107,66 @@ export function createTenantExtension<T extends object>(
     explicitModelsWithTenant ?? null;
   let cachedModelsWithSecondaryTenant: Set<string> | null =
     explicitModelsWithSecondaryTenant ?? null;
+  let clientForIntrospection: unknown = null;
 
   /**
    * Gets the set of models with the primary tenant field
    */
-  function getModelsWithTenant(client: unknown): Set<string> {
-    if (!cachedModelsWithTenant) {
-      cachedModelsWithTenant = detectModelsWithField(client, tenantField);
+  function getModelsWithTenant(): Set<string> {
+    if (!cachedModelsWithTenant && clientForIntrospection) {
+      cachedModelsWithTenant = detectModelsWithField(clientForIntrospection, tenantField);
     }
-    return cachedModelsWithTenant;
+    return cachedModelsWithTenant ?? new Set();
   }
 
   /**
    * Gets the set of models with the secondary tenant field
    */
-  function getModelsWithSecondaryTenant(client: unknown): Set<string> {
+  function getModelsWithSecondaryTenant(): Set<string> {
     if (!secondaryTenantField) {
       return new Set();
     }
-    if (!cachedModelsWithSecondaryTenant) {
+    if (!cachedModelsWithSecondaryTenant && clientForIntrospection) {
       cachedModelsWithSecondaryTenant = detectModelsWithField(
-        client,
+        clientForIntrospection,
         secondaryTenantField
       );
     }
-    return cachedModelsWithSecondaryTenant;
+    return cachedModelsWithSecondaryTenant ?? new Set();
   }
 
   /**
-   * Injects tenant filters into the query arguments (mutates args in place)
+   * Builds tenant conditions based on the current context and model
    */
-  function injectTenantFilters(
-    model: string,
-    operation: Operation,
-    args: ArgsWithWhere,
-    client: unknown
-  ): void {
+  function buildTenantConditions(
+    modelName: string,
+    args: ArgsWithWhere
+  ): Record<string, unknown> | null {
     const store = context.getStore();
 
     // Extract and remove escape hatch flags
-    const skipTenantCheck = args.skipTenantCheck;
+    const skipTenantCheck = args.skipTenantCheck || args.dangerIgnoreMultiTenant;
     const skipSecondaryTenantCheck = args.skipSecondaryTenantCheck;
     delete args.skipTenantCheck;
+    delete args.dangerIgnoreMultiTenant;
     delete args.skipSecondaryTenantCheck;
 
-    // If no tenant context, return (allows queries outside tenant context)
+    // If no tenant context, return null (allows queries outside tenant context)
     if (!store) {
-      return;
+      return null;
     }
 
-    const modelsWithTenant = getModelsWithTenant(client);
-    const modelsWithSecondaryTenant = getModelsWithSecondaryTenant(client);
+    const modelsWithTenant = getModelsWithTenant();
+    const modelsWithSecondaryTenant = getModelsWithSecondaryTenant();
 
-    const hasTenantField = modelsWithTenant.has(model);
-    const hasSecondaryTenantField = modelsWithSecondaryTenant.has(model);
+    const hasTenantField = modelsWithTenant.has(modelName);
+    const hasSecondaryTenantField = modelsWithSecondaryTenant.has(modelName);
 
     // Build the tenant filter conditions
     const tenantConditions: Record<string, unknown> = {};
 
     if (hasTenantField && !skipTenantCheck) {
-      const tenantValue = store[tenantField];
+      const tenantValue = store[tenantField as keyof T];
       if (tenantValue !== undefined) {
         tenantConditions[tenantField] = tenantValue;
       }
@@ -200,52 +174,160 @@ export function createTenantExtension<T extends object>(
 
     if (hasSecondaryTenantField && !skipSecondaryTenantCheck) {
       if (secondaryTenantField) {
-        const secondaryValue = store[secondaryTenantField];
+        const secondaryValue = store[secondaryTenantField as keyof T];
         if (secondaryValue !== undefined) {
           tenantConditions[secondaryTenantField] = secondaryValue;
         }
       }
     }
 
-    // If no conditions to add, return
+    // If no conditions to add, return null
     if (Object.keys(tenantConditions).length === 0) {
-      return;
+      return null;
     }
 
-    // Mutate the args in place to maintain type compatibility
-    if (operation === 'upsert') {
+    return tenantConditions;
+  }
+
+  /**
+   * Helper function that patches args with tenant filters and calls the original method.
+   * This runs SYNCHRONOUSLY when the Prisma method is called, capturing the
+   * AsyncLocalStorage context before any Promise machinery runs.
+   */
+  async function patchHelper<TContext, TArgs extends ArgsWithWhere>(
+    contextProvider: TContext,
+    args: TArgs,
+    fnName: string
+  ): Promise<unknown> {
+    const prismaContext = Prisma.getExtensionContext(contextProvider);
+    if (!prismaContext.$name || !prismaContext.$parent) {
+      throw new Error('Prisma context missing name or parent');
+    }
+
+    const modelName = prismaContext.$name;
+    // biome-ignore lint/suspicious/noExplicitAny: patching client
+    const original: any = prismaContext.$parent[modelName as keyof typeof prismaContext.$parent];
+
+    const tenantConditions = buildTenantConditions(modelName, args);
+
+    if (!tenantConditions) {
+      return await original[fnName](args);
+    }
+
+    // Inject tenant filters into where clause
+    if (fnName === 'upsert') {
       // Upsert has 'where', 'create', and 'update'
-      args.where = mergeWhere(args.where, tenantConditions, operation);
+      args.where = mergeWhere(args.where, tenantConditions, fnName);
       // Also inject into create to ensure new records have tenant fields
       if (args.create && typeof args.create === 'object') {
         Object.assign(args.create, tenantConditions);
       }
     } else {
-      // Standard find/update/delete/aggregate/count/groupBy operations
-      args.where = mergeWhere(args.where, tenantConditions, operation);
+      args.where = mergeWhere(args.where, tenantConditions, fnName);
     }
+
+    return await original[fnName](args);
   }
 
   // Use function-style extension for cleaner types
   return Prisma.defineExtension((client) => {
+    // Store client reference for introspection
+    clientForIntrospection = client;
+
     return client.$extends({
       name: 'prisma-tenant-extension',
-      query: {
-        $allOperations({ model, operation, args, query }) {
-          // Only process operations that support WHERE clauses
-          if (!model || !ALL_OPERATIONS.includes(operation as Operation)) {
-            return query(args);
-          }
+      model: {
+        $allModels: {
+          async aggregate<TModel, TArgs>(
+            this: TModel,
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'aggregate'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'aggregate'>> {
+            return await patchHelper(this, args as ArgsWithWhere, 'aggregate') as Prisma.Result<TModel, TArgs, 'aggregate'>;
+          },
 
-          // Mutate args in place to inject tenant filters
-          injectTenantFilters(
-            model,
-            operation as Operation,
-            args as ArgsWithWhere,
-            client
-          );
+          async count<TModel, TArgs>(
+            this: TModel,
+            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'count'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'count'>> {
+            return await patchHelper(this, (args ?? {}) as ArgsWithWhere, 'count') as Prisma.Result<TModel, TArgs, 'count'>;
+          },
 
-          return query(args);
+          async delete<TModel, TArgs>(
+            this: TModel,
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'delete'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'delete'>> {
+            return await patchHelper(this, args as ArgsWithWhere, 'delete') as Prisma.Result<TModel, TArgs, 'delete'>;
+          },
+
+          async deleteMany<TModel, TArgs>(
+            this: TModel,
+            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'deleteMany'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'deleteMany'>> {
+            return await patchHelper(this, (args ?? {}) as ArgsWithWhere, 'deleteMany') as Prisma.Result<TModel, TArgs, 'deleteMany'>;
+          },
+
+          async findFirst<TModel, TArgs>(
+            this: TModel,
+            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findFirst'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'findFirst'>> {
+            return await patchHelper(this, (args ?? {}) as ArgsWithWhere, 'findFirst') as Prisma.Result<TModel, TArgs, 'findFirst'>;
+          },
+
+          async findFirstOrThrow<TModel, TArgs>(
+            this: TModel,
+            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findFirstOrThrow'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'findFirstOrThrow'>> {
+            return await patchHelper(this, (args ?? {}) as ArgsWithWhere, 'findFirstOrThrow') as Prisma.Result<TModel, TArgs, 'findFirstOrThrow'>;
+          },
+
+          async findMany<TModel, TArgs>(
+            this: TModel,
+            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findMany'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'findMany'>> {
+            return await patchHelper(this, (args ?? {}) as ArgsWithWhere, 'findMany') as Prisma.Result<TModel, TArgs, 'findMany'>;
+          },
+
+          async findUnique<TModel, TArgs>(
+            this: TModel,
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findUnique'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'findUnique'>> {
+            return await patchHelper(this, args as ArgsWithWhere, 'findUnique') as Prisma.Result<TModel, TArgs, 'findUnique'>;
+          },
+
+          async findUniqueOrThrow<TModel, TArgs>(
+            this: TModel,
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findUniqueOrThrow'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'findUniqueOrThrow'>> {
+            return await patchHelper(this, args as ArgsWithWhere, 'findUniqueOrThrow') as Prisma.Result<TModel, TArgs, 'findUniqueOrThrow'>;
+          },
+
+          async groupBy<TModel, TArgs>(
+            this: TModel,
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'groupBy'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'groupBy'>> {
+            return await patchHelper(this, args as ArgsWithWhere, 'groupBy') as Prisma.Result<TModel, TArgs, 'groupBy'>;
+          },
+
+          async update<TModel, TArgs>(
+            this: TModel,
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'update'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'update'>> {
+            return await patchHelper(this, args as ArgsWithWhere, 'update') as Prisma.Result<TModel, TArgs, 'update'>;
+          },
+
+          async updateMany<TModel, TArgs>(
+            this: TModel,
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'updateMany'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'updateMany'>> {
+            return await patchHelper(this, args as ArgsWithWhere, 'updateMany') as Prisma.Result<TModel, TArgs, 'updateMany'>;
+          },
+
+          async upsert<TModel, TArgs>(
+            this: TModel,
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'upsert'>> & ArgsWithWhere
+          ): Promise<Prisma.Result<TModel, TArgs, 'upsert'>> {
+            return await patchHelper(this, args as ArgsWithWhere, 'upsert') as Prisma.Result<TModel, TArgs, 'upsert'>;
+          },
         },
       },
     });
