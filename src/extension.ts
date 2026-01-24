@@ -51,11 +51,23 @@ function mergeWhere(
   };
 }
 
-export interface ArgsWithWhere {
+interface ArgsWithWhere {
   where?: Record<string, unknown>;
   create?: Record<string, unknown>;
   dangerIgnoreMultiTenant?: boolean;
   skipTenantCheck?: boolean;
+  skipSecondaryTenantCheck?: boolean;
+}
+
+/**
+ * Escape hatch options for bypassing tenant checks
+ */
+export interface TenantEscapeHatch {
+  /** Skip primary tenant check (alias: dangerIgnoreMultiTenant) */
+  skipTenantCheck?: boolean;
+  /** Skip primary tenant check (console-platform compatibility) */
+  dangerIgnoreMultiTenant?: boolean;
+  /** Skip secondary tenant check */
   skipSecondaryTenantCheck?: boolean;
 }
 
@@ -240,91 +252,91 @@ export function createTenantExtension<T extends object>(
         $allModels: {
           async aggregate<TModel, TArgs>(
             this: TModel,
-            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'aggregate'>> & ArgsWithWhere
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'aggregate'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'aggregate'>> {
             return await patchHelper(this, args as ArgsWithWhere, 'aggregate') as Prisma.Result<TModel, TArgs, 'aggregate'>;
           },
 
           async count<TModel, TArgs>(
             this: TModel,
-            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'count'>> & ArgsWithWhere
+            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'count'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'count'>> {
             return await patchHelper(this, (args ?? {}) as ArgsWithWhere, 'count') as Prisma.Result<TModel, TArgs, 'count'>;
           },
 
           async delete<TModel, TArgs>(
             this: TModel,
-            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'delete'>> & ArgsWithWhere
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'delete'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'delete'>> {
             return await patchHelper(this, args as ArgsWithWhere, 'delete') as Prisma.Result<TModel, TArgs, 'delete'>;
           },
 
           async deleteMany<TModel, TArgs>(
             this: TModel,
-            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'deleteMany'>> & ArgsWithWhere
+            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'deleteMany'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'deleteMany'>> {
             return await patchHelper(this, (args ?? {}) as ArgsWithWhere, 'deleteMany') as Prisma.Result<TModel, TArgs, 'deleteMany'>;
           },
 
           async findFirst<TModel, TArgs>(
             this: TModel,
-            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findFirst'>> & ArgsWithWhere
+            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findFirst'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'findFirst'>> {
             return await patchHelper(this, (args ?? {}) as ArgsWithWhere, 'findFirst') as Prisma.Result<TModel, TArgs, 'findFirst'>;
           },
 
           async findFirstOrThrow<TModel, TArgs>(
             this: TModel,
-            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findFirstOrThrow'>> & ArgsWithWhere
+            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findFirstOrThrow'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'findFirstOrThrow'>> {
             return await patchHelper(this, (args ?? {}) as ArgsWithWhere, 'findFirstOrThrow') as Prisma.Result<TModel, TArgs, 'findFirstOrThrow'>;
           },
 
           async findMany<TModel, TArgs>(
             this: TModel,
-            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findMany'>> & ArgsWithWhere
+            args?: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findMany'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'findMany'>> {
             return await patchHelper(this, (args ?? {}) as ArgsWithWhere, 'findMany') as Prisma.Result<TModel, TArgs, 'findMany'>;
           },
 
           async findUnique<TModel, TArgs>(
             this: TModel,
-            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findUnique'>> & ArgsWithWhere
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findUnique'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'findUnique'>> {
             return await patchHelper(this, args as ArgsWithWhere, 'findUnique') as Prisma.Result<TModel, TArgs, 'findUnique'>;
           },
 
           async findUniqueOrThrow<TModel, TArgs>(
             this: TModel,
-            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findUniqueOrThrow'>> & ArgsWithWhere
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'findUniqueOrThrow'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'findUniqueOrThrow'>> {
             return await patchHelper(this, args as ArgsWithWhere, 'findUniqueOrThrow') as Prisma.Result<TModel, TArgs, 'findUniqueOrThrow'>;
           },
 
           async groupBy<TModel, TArgs>(
             this: TModel,
-            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'groupBy'>> & ArgsWithWhere
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'groupBy'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'groupBy'>> {
             return await patchHelper(this, args as ArgsWithWhere, 'groupBy') as Prisma.Result<TModel, TArgs, 'groupBy'>;
           },
 
           async update<TModel, TArgs>(
             this: TModel,
-            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'update'>> & ArgsWithWhere
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'update'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'update'>> {
             return await patchHelper(this, args as ArgsWithWhere, 'update') as Prisma.Result<TModel, TArgs, 'update'>;
           },
 
           async updateMany<TModel, TArgs>(
             this: TModel,
-            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'updateMany'>> & ArgsWithWhere
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'updateMany'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'updateMany'>> {
             return await patchHelper(this, args as ArgsWithWhere, 'updateMany') as Prisma.Result<TModel, TArgs, 'updateMany'>;
           },
 
           async upsert<TModel, TArgs>(
             this: TModel,
-            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'upsert'>> & ArgsWithWhere
+            args: Prisma.Exact<TArgs, Prisma.Args<TModel, 'upsert'>> & TenantEscapeHatch
           ): Promise<Prisma.Result<TModel, TArgs, 'upsert'>> {
             return await patchHelper(this, args as ArgsWithWhere, 'upsert') as Prisma.Result<TModel, TArgs, 'upsert'>;
           },

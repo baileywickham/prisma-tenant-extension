@@ -1,10 +1,14 @@
 import { Prisma } from '@prisma/client/extension';
 import type { TenantExtensionConfig } from './types.js';
-export interface ArgsWithWhere {
-    where?: Record<string, unknown>;
-    create?: Record<string, unknown>;
-    dangerIgnoreMultiTenant?: boolean;
+/**
+ * Escape hatch options for bypassing tenant checks
+ */
+export interface TenantEscapeHatch {
+    /** Skip primary tenant check (alias: dangerIgnoreMultiTenant) */
     skipTenantCheck?: boolean;
+    /** Skip primary tenant check (console-platform compatibility) */
+    dangerIgnoreMultiTenant?: boolean;
+    /** Skip secondary tenant check */
     skipSecondaryTenantCheck?: boolean;
 }
 /**
@@ -41,19 +45,19 @@ export interface ArgsWithWhere {
  */
 export declare function createTenantExtension<T extends object>(config: TenantExtensionConfig<T>): (client: any) => import("@prisma/client/extension").PrismaClientExtends<import("@prisma/client/runtime/client").InternalArgs<{}, {
     $allModels: {
-        aggregate<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "aggregate">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "aggregate">>;
-        count<TModel, TArgs>(this: TModel, args?: Prisma.Exact<TArgs, Prisma.Args<TModel, "count">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "count">>;
-        delete<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "delete">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "delete">>;
-        deleteMany<TModel, TArgs>(this: TModel, args?: Prisma.Exact<TArgs, Prisma.Args<TModel, "deleteMany">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "deleteMany">>;
-        findFirst<TModel, TArgs>(this: TModel, args?: Prisma.Exact<TArgs, Prisma.Args<TModel, "findFirst">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "findFirst">>;
-        findFirstOrThrow<TModel, TArgs>(this: TModel, args?: Prisma.Exact<TArgs, Prisma.Args<TModel, "findFirstOrThrow">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "findFirstOrThrow">>;
-        findMany<TModel, TArgs>(this: TModel, args?: Prisma.Exact<TArgs, Prisma.Args<TModel, "findMany">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "findMany">>;
-        findUnique<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "findUnique">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "findUnique">>;
-        findUniqueOrThrow<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "findUniqueOrThrow">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "findUniqueOrThrow">>;
-        groupBy<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "groupBy">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "groupBy">>;
-        update<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "update">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "update">>;
-        updateMany<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "updateMany">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "updateMany">>;
-        upsert<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "upsert">> & ArgsWithWhere): Promise<Prisma.Result<TModel, TArgs, "upsert">>;
+        aggregate<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "aggregate">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "aggregate">>;
+        count<TModel, TArgs>(this: TModel, args?: Prisma.Exact<TArgs, Prisma.Args<TModel, "count">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "count">>;
+        delete<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "delete">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "delete">>;
+        deleteMany<TModel, TArgs>(this: TModel, args?: Prisma.Exact<TArgs, Prisma.Args<TModel, "deleteMany">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "deleteMany">>;
+        findFirst<TModel, TArgs>(this: TModel, args?: Prisma.Exact<TArgs, Prisma.Args<TModel, "findFirst">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "findFirst">>;
+        findFirstOrThrow<TModel, TArgs>(this: TModel, args?: Prisma.Exact<TArgs, Prisma.Args<TModel, "findFirstOrThrow">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "findFirstOrThrow">>;
+        findMany<TModel, TArgs>(this: TModel, args?: Prisma.Exact<TArgs, Prisma.Args<TModel, "findMany">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "findMany">>;
+        findUnique<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "findUnique">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "findUnique">>;
+        findUniqueOrThrow<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "findUniqueOrThrow">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "findUniqueOrThrow">>;
+        groupBy<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "groupBy">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "groupBy">>;
+        update<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "update">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "update">>;
+        updateMany<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "updateMany">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "updateMany">>;
+        upsert<TModel, TArgs>(this: TModel, args: Prisma.Exact<TArgs, Prisma.Args<TModel, "upsert">> & TenantEscapeHatch): Promise<Prisma.Result<TModel, TArgs, "upsert">>;
     };
 }, {}, {}> & import("@prisma/client/runtime/client").DefaultArgs>;
 //# sourceMappingURL=extension.d.ts.map
