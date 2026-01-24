@@ -154,8 +154,12 @@ export function createTenantExtension(config) {
      * Helper function that patches args with tenant filters and calls the original method.
      * This runs SYNCHRONOUSLY when the Prisma method is called, capturing the
      * AsyncLocalStorage context before any Promise machinery runs.
+     *
+     * NOTE: Returns a PrismaPromise at runtime, but TypeScript types show Promise<...>.
+     * Use interactive transactions ($transaction(async (tx) => ...)) instead of
+     * array-style transactions ($transaction([...])) for type compatibility.
      */
-    async function patchHelper(contextProvider, args, fnName) {
+    function patchHelper(contextProvider, args, fnName) {
         const prismaContext = Prisma.getExtensionContext(contextProvider);
         if (!prismaContext.$name || !prismaContext.$parent) {
             throw new Error('Prisma context missing name or parent');
@@ -165,7 +169,7 @@ export function createTenantExtension(config) {
         const original = prismaContext.$parent[modelName];
         const tenantConditions = buildTenantConditions(modelName, args);
         if (!tenantConditions) {
-            return await original[fnName](args);
+            return original[fnName](args);
         }
         // Inject tenant filters into where clause
         if (fnName === 'upsert') {
@@ -179,7 +183,7 @@ export function createTenantExtension(config) {
         else {
             args.where = mergeWhere(args.where, tenantConditions, fnName);
         }
-        return await original[fnName](args);
+        return original[fnName](args);
     }
     // Use function-style extension for cleaner types
     return Prisma.defineExtension((client) => {
@@ -189,44 +193,44 @@ export function createTenantExtension(config) {
             name: 'prisma-tenant-extension',
             model: {
                 $allModels: {
-                    async aggregate(args) {
-                        return await patchHelper(this, args, 'aggregate');
+                    aggregate(args) {
+                        return patchHelper(this, args, 'aggregate');
                     },
-                    async count(args) {
-                        return await patchHelper(this, (args ?? {}), 'count');
+                    count(args) {
+                        return patchHelper(this, (args ?? {}), 'count');
                     },
-                    async delete(args) {
-                        return await patchHelper(this, args, 'delete');
+                    delete(args) {
+                        return patchHelper(this, args, 'delete');
                     },
-                    async deleteMany(args) {
-                        return await patchHelper(this, (args ?? {}), 'deleteMany');
+                    deleteMany(args) {
+                        return patchHelper(this, (args ?? {}), 'deleteMany');
                     },
-                    async findFirst(args) {
-                        return await patchHelper(this, (args ?? {}), 'findFirst');
+                    findFirst(args) {
+                        return patchHelper(this, (args ?? {}), 'findFirst');
                     },
-                    async findFirstOrThrow(args) {
-                        return await patchHelper(this, (args ?? {}), 'findFirstOrThrow');
+                    findFirstOrThrow(args) {
+                        return patchHelper(this, (args ?? {}), 'findFirstOrThrow');
                     },
-                    async findMany(args) {
-                        return await patchHelper(this, (args ?? {}), 'findMany');
+                    findMany(args) {
+                        return patchHelper(this, (args ?? {}), 'findMany');
                     },
-                    async findUnique(args) {
-                        return await patchHelper(this, args, 'findUnique');
+                    findUnique(args) {
+                        return patchHelper(this, args, 'findUnique');
                     },
-                    async findUniqueOrThrow(args) {
-                        return await patchHelper(this, args, 'findUniqueOrThrow');
+                    findUniqueOrThrow(args) {
+                        return patchHelper(this, args, 'findUniqueOrThrow');
                     },
-                    async groupBy(args) {
-                        return await patchHelper(this, args, 'groupBy');
+                    groupBy(args) {
+                        return patchHelper(this, args, 'groupBy');
                     },
-                    async update(args) {
-                        return await patchHelper(this, args, 'update');
+                    update(args) {
+                        return patchHelper(this, args, 'update');
                     },
-                    async updateMany(args) {
-                        return await patchHelper(this, args, 'updateMany');
+                    updateMany(args) {
+                        return patchHelper(this, args, 'updateMany');
                     },
-                    async upsert(args) {
-                        return await patchHelper(this, args, 'upsert');
+                    upsert(args) {
+                        return patchHelper(this, args, 'upsert');
                     },
                 },
             },
