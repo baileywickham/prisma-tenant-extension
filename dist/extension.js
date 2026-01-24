@@ -100,7 +100,8 @@ export function createTenantExtension(config) {
         return cachedModelsWithSecondaryTenant ?? new Set();
     }
     /**
-     * Builds tenant conditions based on the current context and model
+     * Builds tenant conditions based on the current context and model.
+     * Throws if a tenant-scoped model is queried without context (prevents data leaks).
      */
     function buildTenantConditions(modelName, args) {
         const store = context.getStore();
@@ -110,14 +111,23 @@ export function createTenantExtension(config) {
         delete args.skipTenantCheck;
         delete args.dangerIgnoreMultiTenant;
         delete args.skipSecondaryTenantCheck;
-        // If no tenant context, return null (allows queries outside tenant context)
-        if (!store) {
-            return null;
-        }
         const modelsWithTenant = getModelsWithTenant();
         const modelsWithSecondaryTenant = getModelsWithSecondaryTenant();
         const hasTenantField = modelsWithTenant.has(modelName);
         const hasSecondaryTenantField = modelsWithSecondaryTenant.has(modelName);
+        // If model doesn't have tenant fields, no filtering needed
+        if (!hasTenantField && !hasSecondaryTenantField) {
+            return null;
+        }
+        // If model has tenant field but no context, throw error (prevents data leaks)
+        // Unless explicitly skipped via escape hatch
+        if (!store) {
+            if (hasTenantField && !skipTenantCheck) {
+                throw new Error(`No tenant context found for model "${modelName}". ` +
+                    `Wrap your code in tenantContext.run() or use { skipTenantCheck: true } to bypass.`);
+            }
+            return null;
+        }
         // Build the tenant filter conditions
         const tenantConditions = {};
         if (hasTenantField && !skipTenantCheck) {
