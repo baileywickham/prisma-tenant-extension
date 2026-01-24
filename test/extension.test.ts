@@ -281,11 +281,11 @@ describe('prisma-tenant-extension', () => {
   });
 
   describe('queries outside tenant context', () => {
-    it('returns all records when no tenant context', async () => {
-      // Query without wrapping in tenantContext.run()
-      const users = await prisma.user.findMany();
-
-      expect(users).toHaveLength(3);
+    it('throws error when querying tenant-scoped model without context', () => {
+      // Query without wrapping in tenantContext.run() should throw synchronously
+      expect(() => prisma.user.findMany()).toThrow(
+        'No tenant context found for model "User". Wrap your code in tenantContext.run() or use { skipTenantCheck: true } to bypass.'
+      );
     });
   });
 
