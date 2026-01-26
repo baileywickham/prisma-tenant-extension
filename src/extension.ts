@@ -101,6 +101,8 @@ export function createTenantExtension<T extends object>(
     secondaryTenantField,
     modelsWithTenant: explicitModelsWithTenant,
     modelsWithSecondaryTenant: explicitModelsWithSecondaryTenant,
+    throwOnMissingTenantId = true,
+    onMissingTenantContext,
   } = config;
 
   // Cached model sets - populated lazily on first query
@@ -165,13 +167,16 @@ export function createTenantExtension<T extends object>(
     }
 
     // If model has tenant field but no context, throw error (prevents data leaks)
-    // Unless explicitly skipped via escape hatch
+    // Unless explicitly skipped via escape hatch or throwOnMissingTenantId is false
     if (!store) {
       if (hasTenantField && !skipTenantCheck) {
-        throw new Error(
-          `No tenant context found for model "${modelName}". ` +
-          `Wrap your code in tenantContext.run() or use { skipTenantCheck: true } to bypass.`
-        );
+        if (throwOnMissingTenantId) {
+          throw new Error(
+            `No tenant context found for model "${modelName}". ` +
+            `Wrap your code in tenantContext.run() or use { skipTenantCheck: true } to bypass.`
+          );
+        }
+        onMissingTenantContext?.(modelName);
       }
       return null;
     }

@@ -289,6 +289,108 @@ describe('prisma-tenant-extension', () => {
     });
   });
 
+  describe('throwOnMissingTenantId: false', () => {
+    // Create a separate client with throwOnMissingTenantId: false
+    const prismaNoThrow = basePrisma.$extends(
+      createTenantExtension({
+        context: tenantContext,
+        tenantField: 'organizationId',
+        secondaryTenantField: 'workspaceId',
+        modelsWithTenant: new Set(['User', 'Post', 'Workspace']),
+        modelsWithSecondaryTenant: new Set(['Post']),
+        throwOnMissingTenantId: false,
+      })
+    );
+
+    it('does not throw when querying tenant-scoped model without context', async () => {
+      // Query without wrapping in tenantContext.run() should NOT throw
+      const users = await prismaNoThrow.user.findMany();
+      // Should return all users since no tenant filter is applied
+      expect(users).toHaveLength(3);
+    });
+
+    it('still applies tenant filter when context is provided', async () => {
+      const users = await tenantContext.run({ organizationId: ORG_1_ID }, async () => {
+        return prismaNoThrow.user.findMany();
+      });
+
+      expect(users).toHaveLength(2);
+      expect(users.every((u) => u.organizationId === ORG_1_ID)).toBe(true);
+    });
+  });
+
+  describe('onMissingTenantContext callback', () => {
+    it('calls callback with model name when querying without context', async () => {
+      const calledWith: string[] = [];
+      const prismaWithCallback = basePrisma.$extends(
+        createTenantExtension({
+          context: tenantContext,
+          tenantField: 'organizationId',
+          modelsWithTenant: new Set(['User', 'Post', 'Workspace']),
+          throwOnMissingTenantId: false,
+          onMissingTenantContext: (modelName) => calledWith.push(modelName),
+        })
+      );
+
+      await prismaWithCallback.user.findMany();
+      expect(calledWith).toEqual(['User']);
+
+      await prismaWithCallback.post.findMany();
+      expect(calledWith).toEqual(['User', 'Post']);
+    });
+
+    it('does not call callback when context is provided', async () => {
+      const calledWith: string[] = [];
+      const prismaWithCallback = basePrisma.$extends(
+        createTenantExtension({
+          context: tenantContext,
+          tenantField: 'organizationId',
+          modelsWithTenant: new Set(['User', 'Post', 'Workspace']),
+          throwOnMissingTenantId: false,
+          onMissingTenantContext: (modelName) => calledWith.push(modelName),
+        })
+      );
+
+      await tenantContext.run({ organizationId: ORG_1_ID }, async () => {
+        await prismaWithCallback.user.findMany();
+      });
+
+      expect(calledWith).toEqual([]);
+    });
+
+    it('does not call callback when skipTenantCheck is used', async () => {
+      const calledWith: string[] = [];
+      const prismaWithCallback = basePrisma.$extends(
+        createTenantExtension({
+          context: tenantContext,
+          tenantField: 'organizationId',
+          modelsWithTenant: new Set(['User', 'Post', 'Workspace']),
+          throwOnMissingTenantId: false,
+          onMissingTenantContext: (modelName) => calledWith.push(modelName),
+        })
+      );
+
+      await prismaWithCallback.user.findMany({ skipTenantCheck: true });
+      expect(calledWith).toEqual([]);
+    });
+
+    it('does not call callback for models without tenant field', async () => {
+      const calledWith: string[] = [];
+      const prismaWithCallback = basePrisma.$extends(
+        createTenantExtension({
+          context: tenantContext,
+          tenantField: 'organizationId',
+          modelsWithTenant: new Set(['User', 'Post', 'Workspace']),
+          throwOnMissingTenantId: false,
+          onMissingTenantContext: (modelName) => calledWith.push(modelName),
+        })
+      );
+
+      await prismaWithCallback.auditLog.findMany();
+      expect(calledWith).toEqual([]);
+    });
+  });
+
   describe('update operations', () => {
     it('updateMany respects tenant context', async () => {
       const result = await tenantContext.run({ organizationId: ORG_1_ID }, async () => {

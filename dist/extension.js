@@ -73,7 +73,7 @@ function mergeWhere(existingWhere, tenantConditions, operation) {
  * ```
  */
 export function createTenantExtension(config) {
-    const { context, tenantField, secondaryTenantField, modelsWithTenant: explicitModelsWithTenant, modelsWithSecondaryTenant: explicitModelsWithSecondaryTenant, } = config;
+    const { context, tenantField, secondaryTenantField, modelsWithTenant: explicitModelsWithTenant, modelsWithSecondaryTenant: explicitModelsWithSecondaryTenant, throwOnMissingTenantId = true, onMissingTenantContext, } = config;
     // Cached model sets - populated lazily on first query
     let cachedModelsWithTenant = explicitModelsWithTenant ?? null;
     let cachedModelsWithSecondaryTenant = explicitModelsWithSecondaryTenant ?? null;
@@ -120,11 +120,14 @@ export function createTenantExtension(config) {
             return null;
         }
         // If model has tenant field but no context, throw error (prevents data leaks)
-        // Unless explicitly skipped via escape hatch
+        // Unless explicitly skipped via escape hatch or throwOnMissingTenantId is false
         if (!store) {
             if (hasTenantField && !skipTenantCheck) {
-                throw new Error(`No tenant context found for model "${modelName}". ` +
-                    `Wrap your code in tenantContext.run() or use { skipTenantCheck: true } to bypass.`);
+                if (throwOnMissingTenantId) {
+                    throw new Error(`No tenant context found for model "${modelName}". ` +
+                        `Wrap your code in tenantContext.run() or use { skipTenantCheck: true } to bypass.`);
+                }
+                onMissingTenantContext?.(modelName);
             }
             return null;
         }

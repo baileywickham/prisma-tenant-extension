@@ -34,6 +34,17 @@ export interface TenantExtensionConfig<T> {
    * If not provided, will be auto-detected via Prisma DMMF at runtime.
    */
   modelsWithSecondaryTenant?: Set<string>;
+  /**
+   * Whether to throw an error when a tenant-scoped model is queried without tenant context.
+   * @default true
+   */
+  throwOnMissingTenantId?: boolean;
+  /**
+   * Callback invoked when a tenant-scoped model is queried without tenant context.
+   * Only called when throwOnMissingTenantId is false.
+   * Useful for logging warnings or tracking metrics.
+   */
+  onMissingTenantContext?: (modelName: string) => void;
 }
 
 /**
